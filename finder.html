@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Polymarket Live Finder</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#06060a; --s1:#0e0e14; --s2:#14141e; --s3:#1c1c28;
+  --b1:#22222e; --b2:#2e2e3e; --b3:#3a3a4e;
+  --txt:#eae8f4; --muted:#6a6a90; --dim:#3a3a50;
+  --g:#00ffaa; --gd:#002a1a; --gm:#00cc88; --gb:#001810;
+  --bl:#5b8fff; --bld:#0a1440; --blm:#3a6fdd;
+  --a:#ffaa22; --ad:#3a2600; --am:#cc8800;
+  --r:#ff4466; --rd:#3a0a18;
+  --p:#cc88ff; --pd:#1e0038;
+  --t:#00ddff; --td:#002838;
+  --o:#ff6644; --od:#3a1800;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body { font-family: 'Syne', sans-serif; background: var(--bg); color: var(--txt); min-height: 100vh; }
+input, select, button { font-family: inherit; }
+
+/* ── Header ── */
+.hdr {
+  background: var(--s1);
+  border-bottom: 1px solid var(--b1);
+  padding: 0 2rem;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.hdr-left { display: flex; align-items: center; gap: 16px; }
+.logo { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; color: var(--g); letter-spacing: 0.12em; text-transform: uppercase; }
+.live-badge {
+  display: flex; align-items: center; gap: 6px;
+  background: var(--gd); border: 1px solid #004422;
+  border-radius: 20px; padding: 3px 10px;
+  font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--g); letter-spacing: 0.08em;
+}
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--g); animation: pulse 1.8s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.8)} }
+.hdr-right { display: flex; align-items: center; gap: 10px; }
+.last-scan { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); }
+
+/* ── Layout ── */
+.layout { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 56px); }
+
+/* ── Sidebar ── */
+.sidebar {
+  background: var(--s1);
+  border-right: 1px solid var(--b1);
+  padding: 1.25rem;
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.sidebar::-webkit-scrollbar { width: 4px; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--b2); border-radius: 2px; }
+
+.section-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px; letter-spacing: 0.12em;
+  color: var(--muted); text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.ctrl { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.ctrl-label { font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
+select, input[type=number] {
+  background: var(--s2); border: 1px solid var(--b1); border-radius: 6px;
+  color: var(--txt); font-family: 'JetBrains Mono', monospace; font-size: 12px;
+  padding: 7px 10px; width: 100%; transition: border-color 0.15s;
+  appearance: none;
+}
+select:focus, input[type=number]:focus { outline: none; border-color: var(--g); }
+
+.scan-btn {
+  width: 100%; padding: 11px; border-radius: 8px;
+  background: var(--g); color: #000; border: none;
+  font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer;
+  transition: all 0.15s; margin-bottom: 4px;
+}
+.scan-btn:hover { background: var(--gm); transform: translateY(-1px); }
+.scan-btn:active { transform: scale(0.98); }
+.scan-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+.auto-row { display: flex; align-items: center; justify-content: space-between; }
+.auto-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); }
+.toggle { position: relative; width: 36px; height: 20px; cursor: pointer; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle-slider {
+  position: absolute; inset: 0; background: var(--b2);
+  border-radius: 20px; transition: 0.2s;
+}
+.toggle-slider::before {
+  content: ''; position: absolute; width: 14px; height: 14px;
+  background: var(--muted); border-radius: 50%;
+  left: 3px; top: 3px; transition: 0.2s;
+}
+.toggle input:checked + .toggle-slider { background: var(--gd); border: 1px solid var(--g); }
+.toggle input:checked + .toggle-slider::before { transform: translateX(16px); background: var(--g); }
+
+/* Filters */
+.filter-group { display: flex; flex-direction: column; gap: 5px; }
+.filter-check { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 5px 8px; border-radius: 5px; transition: background 0.12s; }
+.filter-check:hover { background: var(--s2); }
+.filter-check input { width: 14px; height: 14px; accent-color: var(--g); cursor: pointer; }
+.filter-check-label { font-size: 12px; color: var(--txt); }
+.fc-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* Sidebar stats */
+.sidebar-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sstat { background: var(--s2); border: 1px solid var(--b1); border-radius: 7px; padding: 8px 10px; }
+.sstat-l { font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; margin-bottom: 2px; }
+.sstat-v { font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 700; }
+
+/* Category pills */
+.cat-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.cat-pill {
+  font-family: 'JetBrains Mono', monospace; font-size: 10px;
+  padding: 4px 10px; border-radius: 20px; cursor: pointer;
+  border: 1px solid var(--b1); background: transparent; color: var(--muted);
+  transition: all 0.12s;
+}
+.cat-pill:hover { color: var(--txt); border-color: var(--b2); }
+.cat-pill.active { color: var(--g); border-color: var(--g); background: var(--gd); }
+
+/* ── Main content ── */
+.content { padding: 1.5rem; overflow-y: auto; }
+
+/* Progress */
+.progress-wrap { margin-bottom: 1.5rem; }
+.progress-bar-outer { height: 3px; background: var(--b1); border-radius: 2px; overflow: hidden; }
+.progress-bar-inner { height: 100%; background: var(--g); border-radius: 2px; transition: width 0.3s ease; width: 0; }
+.progress-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); margin-top: 5px; }
+
+/* Empty / loading states */
+.state-box { text-align: center; padding: 5rem 2rem; }
+.state-icon { font-size: 40px; opacity: 0.2; margin-bottom: 16px; }
+.state-title { font-size: 16px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.state-sub { font-size: 13px; color: var(--dim); line-height: 1.7; max-width: 400px; margin: 0 auto; }
+
+/* Error */
+.err-box { background: var(--rd); border: 1px solid #662222; border-radius: 8px; padding: 12px 16px; font-size: 13px; color: #ff8888; line-height: 1.6; margin-bottom: 1rem; }
+.err-box strong { color: var(--r); display: block; margin-bottom: 4px; }
+
+/* ── Result cards ── */
+.results-grid { display: flex; flex-direction: column; gap: 10px; }
+
+.rcard {
+  background: var(--s1); border: 1px solid var(--b1); border-radius: 10px;
+  overflow: hidden; display: flex;
+  animation: cardIn 0.2s ease both;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.rcard:hover { border-color: var(--b2); transform: translateX(2px); }
+@keyframes cardIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+
+.rcard-bar { width: 4px; flex-shrink: 0; }
+.bar-arb { background: var(--g); }
+.bar-low { background: var(--bl); }
+.bar-over { background: var(--a); }
+.bar-fair { background: var(--dim); }
+
+.rcard-body { flex: 1; padding: 1rem 1.25rem; }
+
+.rcard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.rcard-info { flex: 1; min-width: 0; }
+.rcard-name { font-size: 14px; font-weight: 600; line-height: 1.4; margin-bottom: 3px; }
+.rcard-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rcard-cat { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.rcard-vol { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--dim); }
+.rcard-link { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--bl); text-decoration: none; letter-spacing: 0.04em; }
+.rcard-link:hover { text-decoration: underline; }
+
+.rcard-badges { display: flex; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.rbadge { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; letter-spacing: 0.08em; padding: 3px 9px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
+.rb-arb { background: var(--gd); color: var(--g); border-color: #004422; }
+.rb-low { background: var(--bld); color: var(--bl); border-color: #1a2a66; }
+.rb-over { background: var(--ad); color: var(--a); border-color: #553300; }
+.rb-fair { background: var(--s2); color: var(--muted); border-color: var(--b1); }
+.rb-edge { background: var(--gd); color: var(--g); border-color: #004422; }
+
+/* Chips */
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.chip { background: var(--s2); border: 1px solid var(--b1); border-radius: 5px; padding: 5px 10px; }
+.chip-l { font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; margin-bottom: 1px; }
+.chip-v { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; }
+
+/* Analysis boxes */
+.aboxes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.abox { border-radius: 7px; padding: 10px 13px; border: 1px solid var(--b1); }
+.abox-label { font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; margin-bottom: 5px; }
+.abox-text { font-size: 12px; line-height: 1.6; color: #8888aa; }
+.abox-text strong { font-weight: 600; color: var(--txt); }
+
+/* Outcome table */
+.otable { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+.otable th { font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--b1); }
+.otable td { padding: 6px 8px; border-bottom: 1px solid var(--b2); vertical-align: middle; }
+.otable tr:last-child td { border-bottom: none; }
+.otable tr:hover td { background: var(--s2); }
+.mono { font-family: 'JetBrains Mono', monospace; }
+.sig-arb { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; color: var(--g); }
+.sig-over { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; color: var(--a); }
+.sig-low { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 700; color: var(--bl); }
+.sig-fair { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--dim); }
+
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--b2); border-radius: 3px; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; }
+  .aboxes { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="hdr-left">
+    <span class="logo">Polymarket Live Finder</span>
+    <div class="live-badge"><div class="live-dot"></div>LIVE DATA</div>
+  </div>
+  <div class="hdr-right">
+    <span class="last-scan" id="lastScan">not scanned yet</span>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- ── SIDEBAR ── -->
+  <div class="sidebar">
+
+    <div>
+      <div class="section-label">Scan settings</div>
+      <div class="ctrl">
+        <div class="ctrl-label">Markets to scan</div>
+        <select id="cfgLimit">
+          <option value="100">100 markets (fast)</option>
+          <option value="200" selected>200 markets</option>
+          <option value="500">500 markets (slow)</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">Fee per trade</div>
+        <select id="cfgFee">
+          <option value="0">0% (no fee)</option>
+          <option value="1">1%</option>
+          <option value="2" selected>2% (standard)</option>
+          <option value="3">3%</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">Min edge to show</div>
+        <select id="cfgEdge">
+          <option value="0">Any edge</option>
+          <option value="1" selected>1%+ edge</option>
+          <option value="2">2%+ edge</option>
+          <option value="5">5%+ edge</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-label">Sort by</div>
+        <select id="cfgSort">
+          <option value="score">Score (edge × volume)</option>
+          <option value="edge">Edge % (highest first)</option>
+          <option value="volume">Volume 24h</option>
+          <option value="liquidity">Liquidity</option>
+        </select>
+      </div>
+
+      <button class="scan-btn" id="scanBtn" onclick="startScan()">⚡ Scan Live Markets</button>
+
+      <div class="auto-row">
+        <span class="auto-label">Auto-refresh every 60s</span>
+        <label class="toggle">
+          <input type="checkbox" id="autoRefresh" onchange="toggleAuto()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Signal filter</div>
+      <div class="filter-group">
+        <label class="filter-check">
+          <input type="checkbox" id="fArb" checked onchange="applyFilters()">
+          <div class="fc-dot" style="background:var(--g)"></div>
+          <span class="filter-check-label">Arbitrage</span>
+        </label>
+        <label class="filter-check">
+          <input type="checkbox" id="fLow" checked onchange="applyFilters()">
+          <div class="fc-dot" style="background:var(--bl)"></div>
+          <span class="filter-check-label">Undervalued</span>
+        </label>
+        <label class="filter-check">
+          <input type="checkbox" id="fOver" checked onchange="applyFilters()">
+          <div class="fc-dot" style="background:var(--a)"></div>
+          <span class="filter-check-label">Overpriced</span>
+        </label>
+        <label class="filter-check">
+          <input type="checkbox" id="fFair" onchange="applyFilters()">
+          <div class="fc-dot" style="background:var(--dim)"></div>
+          <span class="filter-check-label">Fair (hide by default)</span>
+        </label>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Category</div>
+      <div class="cat-pills" id="catPills">
+        <button class="cat-pill active" data-cat="ALL" onclick="setCat('ALL')">All</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Stats</div>
+      <div class="sidebar-stats">
+        <div class="sstat"><div class="sstat-l">Scanned</div><div class="sstat-v" id="stScanned">—</div></div>
+        <div class="sstat"><div class="sstat-l">Arbitrage</div><div class="sstat-v" style="color:var(--g)" id="stArb">—</div></div>
+        <div class="sstat"><div class="sstat-l">Underval.</div><div class="sstat-v" style="color:var(--bl)" id="stLow">—</div></div>
+        <div class="sstat"><div class="sstat-l">Overpriced</div><div class="sstat-v" style="color:var(--a)" id="stOver">—</div></div>
+        <div class="sstat"><div class="sstat-l">Best edge</div><div class="sstat-v" style="color:var(--g)" id="stBest">—</div></div>
+        <div class="sstat"><div class="sstat-l">Showing</div><div class="sstat-v" id="stShowing">—</div></div>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+
+  <!-- ── CONTENT ── -->
+  <div class="content" id="contentArea">
+
+    <div id="progressWrap" style="display:none;" class="progress-wrap">
+      <div class="progress-bar-outer"><div class="progress-bar-inner" id="progressBar"></div></div>
+      <div class="progress-label" id="progressLabel">Starting...</div>
+    </div>
+
+    <div id="errorBox" style="display:none;" class="err-box"></div>
+
+    <div id="resultsArea">
+      <div class="state-box">
+        <div class="state-icon">◎</div>
+        <div class="state-title">Ready to scan</div>
+        <div class="state-sub">Click <strong style="color:var(--g)">Scan Live Markets</strong> to fetch current Polymarket data and automatically find arbitrage, undervalued, and overpriced opportunities in real time.<br><br>No API key needed. Data comes directly from Polymarket's free public API.</div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+
+</div><!-- /layout -->
+
+<script>
+var SERVER = 'http://localhost:7331';
+var allResults = [];
+var activeCat = 'ALL';
+var autoTimer = null;
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function r2(n){ return Math.round(n * 100) / 100; }
+function r4(n){ return Math.round(n * 10000) / 10000; }
+function pct(n){ return (n * 100).toFixed(n < 0.02 ? 1 : 0) + '%'; }
+function fmtMoney(n){
+  if(n >= 1e6) return '$' + (n/1e6).toFixed(1) + 'M';
+  if(n >= 1e3) return '$' + (n/1e3).toFixed(1) + 'K';
+  return '$' + Math.round(n);
+}
+function sf(v, d){ var n = parseFloat(v); return isNaN(n) ? (d||0) : n; }
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function setProgress(pct, label){
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = label;
+}
+
+function showError(msg){
+  var b = document.getElementById('errorBox');
+  b.innerHTML = '<strong>Error</strong>' + msg;
+  b.style.display = 'block';
+}
+
+function parsePrices(raw){
+  if(!raw) return [];
+  if(Array.isArray(raw)) return raw.map(Number).filter(function(n){ return !isNaN(n) && n > 0; });
+  if(typeof raw === 'string'){
+    try { return JSON.parse(raw).map(Number).filter(function(n){ return !isNaN(n) && n > 0; }); }
+    catch(e){ return []; }
+  }
+  return [];
+}
+
+function getCategory(event){
+  var tags = event.tags || [];
+  return tags.length ? (tags[0].label || 'Other') : 'Other';
+}
+
+function calcScore(edge, vol, liq){
+  return Math.max(edge, 0) * (1 + Math.min(vol/10000, 5) + Math.min(liq/5000, 3));
+}
+
+// ── Fetch ─────────────────────────────────────────────────────────────────────
+function fetchPage(offset, pageSize){
+  var path = '/events?active=true&closed=false&limit=' + pageSize + '&offset=' + offset + '&order=volume24hr&ascending=false';
+  return fetch(SERVER + '/polymarket' + path)
+    .then(function(r){
+      if(!r.ok) throw new Error('Server returned ' + r.status + '. Is start.py running?');
+      return r.json();
+    });
+}
+
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+
+async function fetchAll(limit){
+  var pageSize = 100;
+  var events = [];
+  var pages = Math.ceil(limit / pageSize);
+  for(var p = 0; p < pages && events.length < limit; p++){
+    setProgress(10 + Math.round(p/pages*60), 'Fetching page ' + (p+1) + ' of ' + pages + '...');
+    var page = await fetchPage(events.length, pageSize);
+    if(!page || !page.length) break;
+    events = events.concat(page);
+    if(page.length < pageSize) break;
+    await sleep(80);
+  }
+  return events.slice(0, limit);
+}
+
+// ── Analysis ──────────────────────────────────────────────────────────────────
+function analyzeAll(events, fee, minEdge){
+  var results = [];
+  var seen = {};
+  for(var i = 0; i < events.length; i++){
+    var event = events[i];
+    var markets = event.markets || [];
+
+    // Multi-outcome group arb
+    var multi = analyzeMulti(event, fee, minEdge);
+    if(multi && !seen[multi.name]){ results.push(multi); seen[multi.name] = 1; }
+
+    // Per-market binary
+    for(var j = 0; j < markets.length; j++){
+      var r = analyzeBinary(markets[j], event, fee, minEdge);
+      if(r && !seen[r.name]){ results.push(r); seen[r.name] = 1; }
+    }
+  }
+  return results;
+}
+
+function analyzeBinary(market, event, fee, minEdge){
+  var prices = parsePrices(market.outcomePrices);
+  if(!prices.length) return null;
+  var yes = prices[0], no = prices[1];
+  var volume = sf(market.volume24hr || market.volume);
+  var liq = sf(market.liquidityNum || market.liquidity);
+  var name = market.question || market.title || 'Unknown';
+  var url = 'https://polymarket.com/event/' + (event.slug || market.slug || '');
+  var cat = getCategory(event);
+
+  if(yes && no){
+    var s = yes + no;
+    var net = r2((1/s - 1)*100 - fee*2);
+    if(s < 0.97 && net >= minEdge){
+      var total = 1/yes + 1/no;
+      var yS = r2(1/yes/total*100), nS = r2(100-yS);
+      return { type:'arb', name:name, cat:cat, url:url, volume:volume, liq:liq,
+        yes:yes, no:no, sum:r4(s), edge:net, yS:yS, nS:nS,
+        score:calcScore(net, volume, liq),
+        finding:'YES ('+pct(yes)+') + NO ('+pct(no)+') = <strong>'+r4(s)+'</strong> — below 1.0. Gap of '+r2((1-s)*100)+'% is your gross profit before fees.',
+        action:'<strong>Buy BOTH sides now.</strong> Stake <strong>'+yS+'%</strong> on Yes, <strong>'+nS+'%</strong> on No. Net profit: <strong>+'+net+'%</strong> after '+fee+'% fees. Act fast — arbs close quickly.' };
+    }
+    if(s > 1.03){
+      var over = r2((s-1)*100);
+      if(over >= minEdge){
+        var fY = r2(yes/s*100), fN = r2(no/s*100);
+        return { type:'over', name:name, cat:cat, url:url, volume:volume, liq:liq,
+          yes:yes, no:no, sum:r4(s), edge:r2(-over),
+          score:0,
+          finding:'YES ('+pct(yes)+') + NO ('+pct(no)+') = <strong>'+r4(s)+'</strong> — overround of <strong>'+over+'%</strong>. Fair values: Yes='+fY+'%, No='+fN+'%.',
+          action:'<strong>Do NOT buy both sides.</strong> Better-value side: <strong>'+(yes/s < no/s ? 'Yes':'No')+'</strong>. Only bet one side with genuine conviction.' };
+      }
+    }
+  } else if(yes && yes <= 0.06 && volume > 500 && minEdge <= 5){
+    var edge = r2((0.06-yes)/yes*100);
+    if(edge >= minEdge){
+      return { type:'low', name:name, cat:cat, url:url, volume:volume, liq:liq,
+        yes:yes, no:no||null, sum:null, edge:edge,
+        score:calcScore(edge, volume, liq),
+        finding:'Yes price of <strong>'+pct(yes)+'</strong> — very low probability in a market with '+fmtMoney(volume)+'/24h volume. Low-priced outcomes are often mispriced.',
+        action:'<strong>Research this outcome carefully.</strong> If your probability estimate exceeds '+pct(yes)+', this is a value bet. EV = (your est. / '+pct(yes)+' − 1) × 100.' };
+    }
+  }
+  return null;
+}
+
+function analyzeMulti(event, fee, minEdge){
+  var markets = event.markets || [];
+  if(markets.length < 3) return null;
+  var items = [];
+  for(var i = 0; i < markets.length; i++){
+    var p = parsePrices(markets[i].outcomePrices);
+    if(p.length) items.push({ name: markets[i].question || markets[i].title || '?', price: p[0] });
+  }
+  if(items.length < 3) return null;
+  var sum = items.reduce(function(a,x){ return a+x.price; }, 0);
+  var net = r2((1/sum-1)*100 - fee*items.length);
+  var volume = sf(event.volume24hr || event.volume);
+  var liq = sf(event.liquidityNum || event.liquidity);
+  var url = 'https://polymarket.com/event/' + (event.slug || '');
+  var cat = getCategory(event);
+  if(sum < 0.97 && net >= minEdge){
+    var sample = items.slice(0,3).map(function(x){ return x.name.slice(0,16)+'='+pct(x.price); }).join(', ');
+    return { type:'arb', name:event.title||'Multi-outcome event', cat:cat, url:url, volume:volume, liq:liq,
+      yes:null, no:null, sum:r4(sum), edge:net, outcomes:items,
+      score:calcScore(net, volume, liq),
+      finding:'<strong>'+items.length+' outcomes</strong> sum to <strong>'+r4(sum)+'</strong> — below 1.0. Group arbitrage: buying all Yes outcomes proportionally guarantees profit.',
+      action:'<strong>Buy ALL Yes outcomes proportionally.</strong> Stake = (1/price) ÷ (sum of 1/prices) × bankroll. Guaranteed <strong>+'+net+'%</strong> after fees.' };
+  }
+  return null;
+}
+
+// ── Main scan ─────────────────────────────────────────────────────────────────
+async function startScan(){
+  var limit = parseInt(document.getElementById('cfgLimit').value);
+  var fee = parseFloat(document.getElementById('cfgFee').value) || 0;
+  var minEdge = parseFloat(document.getElementById('cfgEdge').value) || 0;
+
+  document.getElementById('scanBtn').disabled = true;
+  document.getElementById('scanBtn').textContent = 'Scanning...';
+  document.getElementById('errorBox').style.display = 'none';
+  document.getElementById('progressWrap').style.display = 'block';
+  setProgress(5, 'Connecting to Polymarket...');
+
+  try {
+    var events = await fetchAll(limit);
+    if(!events.length) throw new Error('No events returned from Polymarket API.');
+
+    setProgress(75, 'Analysing ' + events.length + ' events...');
+    allResults = analyzeAll(events, fee, minEdge);
+    setProgress(95, 'Building results...');
+
+    // Build category list
+    var cats = {};
+    allResults.forEach(function(r){ if(r.cat) cats[r.cat] = (cats[r.cat]||0)+1; });
+    buildCatPills(cats);
+
+    updateStats();
+    applyFilters();
+
+    setProgress(100, 'Done.');
+    setTimeout(function(){ document.getElementById('progressWrap').style.display = 'none'; }, 500);
+
+    var now = new Date();
+    document.getElementById('lastScan').textContent = 'last scan: ' + now.toLocaleTimeString();
+
+  } catch(e) {
+    document.getElementById('progressWrap').style.display = 'none';
+    showError(e.message + (e.message.indexOf('start.py') === -1 ? ' — make sure start.py is running.' : ''));
+  }
+
+  document.getElementById('scanBtn').disabled = false;
+  document.getElementById('scanBtn').textContent = '⚡ Scan Live Markets';
+}
+
+// ── Filters & render ──────────────────────────────────────────────────────────
+function setCat(cat){
+  activeCat = cat;
+  document.querySelectorAll('.cat-pill').forEach(function(p){
+    p.classList.toggle('active', p.dataset.cat === cat);
+  });
+  applyFilters();
+}
+
+function buildCatPills(cats){
+  var html = '<button class="cat-pill active" data-cat="ALL" onclick="setCat(\'ALL\')">All</button>';
+  Object.keys(cats).sort().forEach(function(cat){
+    html += '<button class="cat-pill" data-cat="' + esc(cat) + '" onclick="setCat(\'' + esc(cat) + '\')">' + esc(cat) + '</button>';
+  });
+  document.getElementById('catPills').innerHTML = html;
+}
+
+function applyFilters(){
+  var showArb = document.getElementById('fArb').checked;
+  var showLow = document.getElementById('fLow').checked;
+  var showOver = document.getElementById('fOver').checked;
+  var showFair = document.getElementById('fFair').checked;
+  var sortBy = document.getElementById('cfgSort').value;
+
+  var filtered = allResults.filter(function(r){
+    if(activeCat !== 'ALL' && r.cat !== activeCat) return false;
+    if(r.type === 'arb' && !showArb) return false;
+    if(r.type === 'low' && !showLow) return false;
+    if(r.type === 'over' && !showOver) return false;
+    if(r.type === 'fair' && !showFair) return false;
+    return true;
+  });
+
+  var typeOrder = { arb:0, low:1, over:2, fair:3 };
+  filtered.sort(function(a, b){
+    var td = (typeOrder[a.type]||4) - (typeOrder[b.type]||4);
+    if(td !== 0) return td;
+    if(sortBy === 'edge') return Math.abs(b.edge||0) - Math.abs(a.edge||0);
+    if(sortBy === 'volume') return b.volume - a.volume;
+    if(sortBy === 'liquidity') return b.liq - a.liq;
+    return (b.score||0) - (a.score||0);
+  });
+
+  document.getElementById('stShowing').textContent = filtered.length;
+
+  if(!filtered.length && allResults.length){
+    document.getElementById('resultsArea').innerHTML = '<div class="state-box"><div class="state-icon">◎</div><div class="state-title">No results match filter</div><div class="state-sub">Try adjusting the signal filters or category on the left.</div></div>';
+    return;
+  }
+
+  if(!filtered.length){
+    document.getElementById('resultsArea').innerHTML = '<div class="state-box"><div class="state-icon">◎</div><div class="state-title">Ready to scan</div><div class="state-sub">Click Scan Live Markets to find opportunities.</div></div>';
+    return;
+  }
+
+  var html = '<div class="results-grid">';
+  for(var i = 0; i < filtered.length; i++){
+    html += buildCard(filtered[i], i);
+  }
+  html += '</div>';
+  document.getElementById('resultsArea').innerHTML = html;
+}
+
+function updateStats(){
+  var arbs = allResults.filter(function(r){ return r.type==='arb'; }).length;
+  var lows = allResults.filter(function(r){ return r.type==='low'; }).length;
+  var overs = allResults.filter(function(r){ return r.type==='over'; }).length;
+  var best = allResults.reduce(function(mx,r){ return Math.max(mx, r.edge||0); }, 0);
+  document.getElementById('stScanned').textContent = allResults.length;
+  document.getElementById('stArb').textContent = arbs;
+  document.getElementById('stLow').textContent = lows;
+  document.getElementById('stOver').textContent = overs;
+  document.getElementById('stBest').textContent = arbs > 0 ? '+'+best.toFixed(2)+'%' : '—';
+}
+
+// ── Card builder ──────────────────────────────────────────────────────────────
+function buildCard(r, idx){
+  var barClass = r.type==='arb'?'bar-arb':r.type==='low'?'bar-low':r.type==='over'?'bar-over':'bar-fair';
+  var bLabel = r.type==='arb'?'ARB':r.type==='low'?'UNDERVALUED':r.type==='over'?'OVERPRICED':'FAIR';
+  var bClass = r.type==='arb'?'rb-arb':r.type==='low'?'rb-low':r.type==='over'?'rb-over':'rb-fair';
+  var delay = Math.min(idx * 0.025, 0.6);
+
+  // Chips
+  var chips = '';
+  if(r.sum !== null) chips += buildChip('SUM', r.sum.toFixed(4), r.sum<0.97?'var(--g)':r.sum>1.03?'var(--a)':'var(--muted)');
+  if(r.edge !== null && r.type !== 'fair') chips += buildChip('NET EDGE', (r.edge>0?'+':'')+r.edge.toFixed(2)+'%', r.type==='arb'?'var(--g)':r.type==='low'?'var(--bl)':'var(--a)');
+  if(r.yes !== null) chips += buildChip('BUY YES', r.yes.toFixed(2)+'¢', 'var(--g)');
+  if(r.no !== null) chips += buildChip('BUY NO', r.no.toFixed(2)+'¢', 'var(--r)');
+  if(r.yS) chips += buildChip('BET YES', r.yS+'%', 'var(--g)');
+  if(r.nS) chips += buildChip('BET NO', r.nS+'%', 'var(--g)');
+  if(r.volume) chips += buildChip('VOL/24H', fmtMoney(r.volume), 'var(--bl)');
+  if(r.liq) chips += buildChip('LIQUIDITY', fmtMoney(r.liq), 'var(--p)');
+
+  // Outcome table for multi-outcome arb
+  var table = '';
+  if(r.outcomes){
+    var maxP = Math.max.apply(null, r.outcomes.map(function(o){ return o.price; }));
+    var barC = r.type==='arb'?'var(--g)':'var(--a)';
+    var tRows = '';
+    r.outcomes.forEach(function(o){
+      tRows += '<tr>'+
+        '<td style="font-weight:600">'+esc(o.name.slice(0,40))+'</td>'+
+        '<td class="mono" style="color:var(--g)">'+o.price.toFixed(2)+'¢</td>'+
+        '<td class="mono">'+pct(o.price)+'</td>'+
+        '<td><div style="width:'+(o.price/maxP*100).toFixed(0)+'px;max-width:100px;height:4px;background:'+barC+';border-radius:2px;"></div></td>'+
+        '</tr>';
+    });
+    table = '<table class="otable"><thead><tr><th>Outcome</th><th>Yes ¢</th><th>Prob</th><th>Weight</th></tr></thead><tbody>'+tRows+'</tbody></table>';
+  }
+
+  // Action box style
+  var aStyle = r.type==='arb'?'background:var(--gb);border-color:#004422;':r.type==='low'?'background:var(--bld);border-color:#1a2a66;':r.type==='over'?'background:var(--ad);border-color:#553300;':'background:var(--s2);border-color:var(--b1);';
+
+  return '<div class="rcard" style="animation-delay:'+delay+'s">'+
+    '<div class="rcard-bar '+barClass+'"></div>'+
+    '<div class="rcard-body">'+
+      '<div class="rcard-top">'+
+        '<div class="rcard-info">'+
+          '<div class="rcard-name">'+esc(r.name)+'</div>'+
+          '<div class="rcard-meta">'+
+            '<span class="rcard-cat">'+esc(r.cat)+'</span>'+
+            (r.volume ? '<span class="rcard-vol">'+fmtMoney(r.volume)+'/24h</span>' : '')+
+            '<a class="rcard-link" href="'+esc(r.url)+'" target="_blank">Open on Polymarket ↗</a>'+
+          '</div>'+
+        '</div>'+
+        '<div class="rcard-badges">'+
+          '<span class="rbadge '+bClass+'">'+bLabel+'</span>'+
+          (r.edge > 0 ? '<span class="rbadge rb-edge">+'+r.edge.toFixed(2)+'%</span>' : '')+
+        '</div>'+
+      '</div>'+
+      (chips ? '<div class="chips">'+chips+'</div>' : '')+
+      table+
+      '<div class="aboxes">'+
+        '<div class="abox" style="background:var(--s2);border-color:var(--b1);">'+
+          '<div class="abox-label">What the numbers show</div>'+
+          '<div class="abox-text">'+r.finding+'</div>'+
+        '</div>'+
+        '<div class="abox" style="'+aStyle+'">'+
+          '<div class="abox-label">What you should do</div>'+
+          '<div class="abox-text">'+r.action+'</div>'+
+        '</div>'+
+      '</div>'+
+    '</div>'+
+  '</div>';
+}
+
+function buildChip(label, value, color){
+  return '<div class="chip"><div class="chip-l">'+label+'</div><div class="chip-v" style="color:'+color+'">'+value+'</div></div>';
+}
+
+// ── Auto-refresh ──────────────────────────────────────────────────────────────
+function toggleAuto(){
+  if(document.getElementById('autoRefresh').checked){
+    autoTimer = setInterval(function(){ startScan(); }, 60000);
+  } else {
+    clearInterval(autoTimer);
+    autoTimer = null;
+  }
+}
+</script>
+</body>
+</html>
